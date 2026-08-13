@@ -1,0 +1,25 @@
+---
+import Layout from '../layouts/Layout.astro';
+import SismoExplorer from '../components/SismoExplorer';
+import { getSismosCached, withTimeout } from '../lib/sgc';
+import type { SismoEvent } from '../lib/types';
+
+export const prerender = false;
+
+let initialEvents: SismoEvent[] = [];
+try {
+	initialEvents = await withTimeout(getSismosCached({ days: 7, minMag: 0 }), 1200);
+} catch {
+	initialEvents = [];
+}
+---
+
+<Layout
+	title="Detector Sísmico · Sismos recientes en Colombia"
+	description="Sismos recientes en Colombia en tiempo real desde el catálogo del Servicio Geológico Colombiano. Mapa y listado de eventos sísmicos adaptado a móviles."
+>
+	<main class="page">
+		<h1 class="page-title">Sismos recientes en Colombia</h1>
+		<SismoExplorer client:only="react" initialEvents={initialEvents} />
+	</main>
+</Layout>
