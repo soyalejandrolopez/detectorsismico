@@ -8,7 +8,7 @@ export const prerender = false;
 
 let initialEvents: SismoEvent[] = [];
 try {
-	initialEvents = await withTimeout(getSismosCached({ days: 7, minMag: 0 }), 1200);
+	initialEvents = await withTimeout(getSismosCached({ days: 7, minMag: 0 }), 7000);
 } catch {
 	initialEvents = [];
 }

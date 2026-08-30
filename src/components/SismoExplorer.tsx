@@ -88,13 +88,19 @@ export default function SismoExplorer({ initialEvents = [] }: Props) {
 		setLoading(true);
 		setError(null);
 		try {
-			const res = await fetch(`/api/sismos/${days}/${minMag}`);
+			const res = await fetch(`/api/sismos/${days}/${minMag}`, {
+				signal: AbortSignal.timeout(35_000),
+			});
 			if (!res.ok) throw new Error('bad response');
 			const data = await res.json();
 			setEvents(data.events ?? []);
 			setUpdatedAt(new Date());
-		} catch {
-			setError('No fue posible cargar los sismos. Verifica tu conexión e intenta de nuevo.');
+		} catch (err) {
+			if (err instanceof DOMException && err.name === 'TimeoutError') {
+				setError('El SGC tardó demasiado en responder. Intenta de nuevo en un momento.');
+			} else {
+				setError('No fue posible cargar los sismos. Verifica tu conexión e intenta de nuevo.');
+			}
 		} finally {
 			setLoading(false);
 		}

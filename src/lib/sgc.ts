@@ -2,6 +2,9 @@ import type { SismoEvent, SismoQuery } from './types';
 
 const SGC_API = 'https://apicatalogador.sgc.gov.co/api/events/search/?page=1';
 
+const FETCH_TIMEOUT_MS = 15_000;
+const MAX_ATTEMPTS = 2;
+
 const bogotaFmt = new Intl.DateTimeFormat('en-CA', {
 	timeZone: 'America/Bogota',
 	year: 'numeric',
@@ -42,6 +45,10 @@ export function getSismosCached(query: SismoQuery): Promise<SismoEvent[]> {
 				cache.set(key, { ts: Date.now(), data });
 				return data;
 			})
+			.catch((err) => {
+				if (hit) return hit.data;
+				throw err;
+			})
 			.finally(() => inflight.delete(key));
 		inflight.set(key, p);
 	}
@@ -75,18 +82,30 @@ export async function fetchSismos({ days, minMag }: SismoQuery): Promise<SismoEv
 		magnitude_max: 10,
 	};
 
-	const res = await fetch(SGC_API, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(body),
-	});
+	let lastError: unknown;
+	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+		try {
+			const res = await fetch(SGC_API, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body),
+				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+			});
 
-	if (!res.ok) {
-		throw new Error(`SGC responded with status ${res.status}`);
+			if (!res.ok) {
+				throw new Error(`SGC responded with status ${res.status}`);
+			}
+
+			const data = (await res.json()) as SgcResponse;
+			return (data.results?.results ?? []).map(normalizeEvent);
+		} catch (err) {
+			lastError = err;
+			if (attempt < MAX_ATTEMPTS) {
+				await new Promise((r) => setTimeout(r, 500 * attempt));
+			}
+		}
 	}
-
-	const data = (await res.json()) as SgcResponse;
-	return (data.results?.results ?? []).map(normalizeEvent);
+	throw lastError instanceof Error ? lastError : new Error('SGC fetch failed');
 }
 
 function normalizeEvent(raw: Record<string, unknown>): SismoEvent {
